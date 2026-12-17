@@ -3,5 +3,6 @@
 #define OPS_VERSION_MAJOR 1
 #define OPS_VERSION_MINOR 6
 #define OPS_VERSION_PATCH 7
-#define OPS_VERSION_PRE   ""
-#define OPS_VERSION_STRING "1.6.7"
+// Fork build (github.com/christianhaberl/Saitama): upstream 1.6.7 + habi patches.
+#define OPS_VERSION_PRE   "habi.1"
+#define OPS_VERSION_STRING "1.6.7-habi.1"
