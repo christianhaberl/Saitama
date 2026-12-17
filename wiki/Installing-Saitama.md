@@ -51,6 +51,19 @@ esptool.py --chip esp32s3 --port <port> write_flash 0x0 saitama-t-deck-plus-1.6.
 
 To update later, flash the app-only `.bin` at `0x10000` the same way.
 
+**Coming from Meshtastic (or any other firmware): erase the flash first.** On a
+T-Deck Plus that had run Meshtastic, Saitama 1.6.7 crashed at every start (a
+tone, then a restart loop) until the whole flash was erased; after that it ran
+normally. The merged file does not clear everything the old firmware left
+behind. Erasing removes all of it, so get what you want to keep out of the old
+firmware first (for a MeshCore identity and contacts see
+[Moving to Saitama](Moving-to-Saitama)).
+
+```bash
+esptool.py --chip esp32s3 --port <port> erase_flash    # esptool v5: esptool ... erase-flash
+esptool.py --chip esp32s3 --port <port> write_flash 0x0 saitama-t-deck-plus-1.6.2-merged.bin
+```
+
 ## Cardputer ADV
 
 **With a USB flasher:**
