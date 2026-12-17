@@ -56,7 +56,7 @@ struct Config {
     float      manualLat;         // decimal degrees; 0.0 = not set
     float      manualLon;
     // Packet forwarding and path preferences
-    bool       autoForward;       // forward received mesh packets (default true)
+    bool       autoForward;       // forward received mesh packets (default false)
     uint8_t    pathHashSz;        // routing path hash size for our floods: 0/1 = 1-byte (default), 2 = 2-byte, 3 = 3-byte
     // Timezone in whole hours: superseded by tzOffsetMin (end of struct), still
     // written (tzOffsetMin / 60) so older firmware keeps a close value.

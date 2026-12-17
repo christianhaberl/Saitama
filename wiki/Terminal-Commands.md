@@ -13,7 +13,8 @@ Received messages also appear in the Terminal, as do replies from repeaters.
 | `get radio` | Show the radio settings. |
 | `set name <name>` | Set the device name. |
 | `set lat <deg>` / `set lon <deg>` | Set your position by hand. |
-| `set freq`, `sf`, `bw`, `tx`, `cr`, `af` + value | Set a radio parameter. |
+| `set freq`, `sf`, `bw`, `tx`, `cr` + value | Set a radio parameter. |
+| `set af on\|off` | Forward (repeat) other nodes' packets. Off by default, as on a MeshCore companion: it has no hop limit, region or loop check, so leave relaying to repeaters. |
 | `clock [analog]` | Show the time and start the clock screensaver. |
 | `time <epoch-seconds>` | Set the clock. |
 | `set timesrc <name\|hex>` / `set timesrc off` | Take the clock from a trusted node (see below). |

@@ -63,7 +63,10 @@ static void setDefaults(Config& c) {
     c.radioTX          = 0;
     c.manualLat        = 0.0f;
     c.manualLon        = 0.0f;
-    c.autoForward      = true;
+    // Off, like a MeshCore companion: forwarding here has no hop limit,
+    // region or loop check (repeater firmware has them). Turn it on with
+    // "set af on". A stored setting is kept as it is.
+    c.autoForward      = false;
     c.pathHashSz       = 0;
     c.timezoneOffsetHours = 0;
     c.scopeTag[0]      = '\0';
@@ -256,7 +259,7 @@ static bool _loadFromSD() {
     s_cfg.radioTX           = doc["radioTX"]      | (int8_t)0;
     s_cfg.manualLat         = doc["manualLat"]    | 0.0f;
     s_cfg.manualLon         = doc["manualLon"]    | 0.0f;
-    s_cfg.autoForward       = doc["autoFwd"]      | true;
+    s_cfg.autoForward       = doc["autoFwd"]      | false;
     s_cfg.pathHashSz        = doc["pathHashSz"]   | (uint8_t)0;
     if (s_cfg.pathHashSz > 3) s_cfg.pathHashSz = 0;
     s_cfg.timezoneOffsetHours = (int8_t)(doc["tzOff"] | 0);
@@ -512,7 +515,7 @@ void config::init() {
         s_cfg.radioTX           = (int8_t)prefs.getChar("radioTX", 0);
         s_cfg.manualLat         = prefs.getFloat("manualLat",   0.0f);
         s_cfg.manualLon         = prefs.getFloat("manualLon",   0.0f);
-        s_cfg.autoForward       = prefs.getBool("autoFwd",      true);
+        s_cfg.autoForward       = prefs.getBool("autoFwd",      false);
         s_cfg.pathHashSz        = prefs.getUChar("pathHashSz",  0);
         s_cfg.timezoneOffsetHours = (int8_t)prefs.getChar("tzOff", 0);
         s_cfg.kbAutoNight       = prefs.getBool("kbAutoNight", false);
