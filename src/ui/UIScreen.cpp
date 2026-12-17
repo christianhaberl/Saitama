@@ -16,6 +16,7 @@
 #include "ScreenHeard.h"
 #include "ScreenTerminal.h"
 #include "../features.h"
+#include "../debug/RemoteView.h"   // empty unless OPS_REMOTE_DEBUG
 #if OPS_FEAT_TRACE
 #include "ScreenTrace.h"
 #endif
@@ -209,6 +210,20 @@ static void gt911_probe() {
 
 static void touch_read(lv_indev_drv_t* /*drv*/, lv_indev_data_t* data) {
     static lv_coord_t last_x = 0, last_y = 0;
+
+#if OPS_REMOTE_DEBUG
+    {   // A tap from the PC (debug build) wins over the panel.
+        int16_t rx, ry;
+        bool pressed;
+        if (ops::remoteview::pollTouch(rx, ry, pressed)) {
+            data->point.x = rx;
+            data->point.y = ry;
+            data->state   = pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+            if (pressed) s_lastActivityMs = millis();
+            return;
+        }
+    }
+#endif
 
     if (!s_touchOk) {
         data->point.x = last_x; data->point.y = last_y;
@@ -1032,8 +1047,20 @@ void tick() {
     if (now - lastKbPoll >= 50UL) {
         lastKbPoll = now;
         char k = 0;
-        if (board.pollKeyboard(k)) {
+#if OPS_REMOTE_DEBUG
+        // Keys from the PC (debug build): literal characters, no layout remap.
+        bool injected = false;
+        bool gotKey = board.pollKeyboard(k) || (injected = ops::remoteview::pollKey(k));
+#else
+        bool gotKey = board.pollKeyboard(k);
+#endif
+        if (gotKey) {
+#if OPS_REMOTE_DEBUG
+            auto xlat   = injected ? ops::keymap::KeyOut{ k, false }
+                                   : ops::keymap::translate(k, ops::config::get().kbLayout, now);
+#else
             auto xlat   = ops::keymap::translate(k, ops::config::get().kbLayout, now);
+#endif
             k           = xlat.ch;
             bool kbRepl = xlat.replace;
             if (s_screensaverActive) {

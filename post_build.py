@@ -21,6 +21,7 @@ Import("env")
 _DEVICE_NAMES = {
     "t-deck":          "t-deck-plus",
     "t-deck-launcher": "t-deck-plus",
+    "t-deck-remote":   "t-deck-plus-remote",
     "cardputer-adv":   "cardputer-adv",
 }
 

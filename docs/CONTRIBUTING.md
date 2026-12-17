@@ -60,6 +60,25 @@ All logs use the `OPS_LOG(tag, fmt, ...)` macro. Output looks like:
 [OPS] UI: Display ready (320x240)
 ```
 
+### Remote View (debug build)
+
+To see the screen on your PC and drive the device from its keyboard and mouse,
+build and flash the debug environment:
+
+```bash
+pio run -e t-deck-remote -t upload
+python3 scripts/remote_view.py --port /dev/ttyACM0          # window
+python3 scripts/remote_view.py --port /dev/ttyACM0 --shot s.png
+```
+
+Arrows move the trackball, F2 clicks it, a left click taps the touchscreen,
+typing sends keys, F12 saves a PNG; `--shot` saves one PNG and exits. The
+script opens the port with DTR/RTS off, so the device does not reset. Only
+changed bands of the screen are sent (format: `src/debug/RemoteFrame.h`).
+The normal `t-deck` build contains none of this code; the debug build's
+version ends in `-remote`. While a frame is being sent the main loop waits,
+so do not judge radio timing with it.
+
 ## Code Conventions
 
 We follow MeshCore's embedded C++ conventions:

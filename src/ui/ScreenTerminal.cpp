@@ -46,6 +46,7 @@
 #include "../utils/IdentityBackup.h"
 #include "../utils/GpsMgr.h"
 #include "../utils/MeshTime.h"
+#include "../debug/RemoteView.h"   // empty unless OPS_REMOTE_DEBUG
 #include "../utils/Log.h"
 #include "../hardware/Board.h"
 #include "../version.h"
@@ -1120,6 +1121,9 @@ void ScreenTerminal::_dispatch(const char* raw) {
         appendLine("  kbbl <0-255>  - probe keyboard backlight protocols");
 #endif
         appendLine("  tbdebug on|off  - trackball ISR log to CDC serial");
+#if OPS_REMOTE_DEBUG
+        appendLine("  rv frame|full|key|text|ball|touch  - remote view (debug build)");
+#endif
 #if OPS_FEAT_TOUCH
         appendLine("  touch-cali  |  touch-cali reset  - touchscreen calibration");
 #endif
@@ -2781,6 +2785,14 @@ void ScreenTerminal::_dispatch(const char* raw) {
         appendLine(msg);
         return;
     }
+
+#if OPS_REMOTE_DEBUG
+    // ── rv: remote view (debug build t-deck-remote only) ───────────────
+    if (strcmp(cmd, "rv") == 0) {
+        ops::remoteview::command(args);
+        return;
+    }
+#endif
 
     // ── Mesh-dependent stubs ──────────────────────────────────────────
     static const char* kMeshCmds[] = { "control", nullptr };
