@@ -1349,16 +1349,24 @@ void tick() {
         }
     }
 
-    // Periodic clock / battery refresh; also tick screensaver clock.
+    // Clock (launcher bar and screensaver): redraw as soon as the shown
+    // minute changes, checked once a second. A fixed 30 s refresh showed the
+    // new minute up to 30 s late, and a clock step (GPS, mesh time source,
+    // time zone) just as late.
     static uint32_t lastClock   = 0;
+    static int32_t  lastClockMin = -1;
     static uint32_t lastBatt    = 0;
     static uint32_t lastChg     = 0;
     static int      s_battPct   = -1;   // cached percent from last full poll
     static bool     s_chgState  = false;
-    if (now - lastClock >= 30000UL) {
+    if (now - lastClock >= 1000UL) {
         lastClock = now;
-        ScreenLauncher::refreshClock();
-        if (s_screensaverActive) _updateSsTime();
+        int32_t minute = (int32_t)(ops::config::localEpoch() / 60);
+        if (minute != lastClockMin) {
+            lastClockMin = minute;
+            ScreenLauncher::refreshClock();
+            if (s_screensaverActive) _updateSsTime();
+        }
     }
     // Fast charging-state poll: refresh icon within 2 s of plug/unplug.
     if (now - lastChg >= 2000UL) {
