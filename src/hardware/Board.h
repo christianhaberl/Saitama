@@ -53,6 +53,15 @@ public:
     bool gpsDateTime(uint16_t& year, uint8_t& month,  uint8_t& day,
                      uint8_t&  hour, uint8_t& minute, uint8_t& sec) const;
 
+    // Milliseconds since the GPS time last arrived; UINT32_MAX if never.
+    uint32_t gpsTimeAgeMs() const {
+#ifdef OPS_HAS_BUILTIN_GPS
+        return _gps.time.isValid() ? (uint32_t)_gps.time.age() : UINT32_MAX;
+#else
+        return UINT32_MAX;
+#endif
+    }
+
     // millis() timestamp of the last successful RTC sync from GPS; 0 if never.
     uint32_t gpsLastSyncMs() const {
 #ifdef OPS_HAS_BUILTIN_GPS

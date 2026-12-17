@@ -15,6 +15,7 @@
 #include "../Board.h"
 #include "../../utils/Config.h"
 #include "../../utils/Log.h"
+#include "../../utils/TimeCheck.h"
 #include <Wire.h>
 #include <sys/time.h>
 
@@ -258,15 +259,12 @@ void Board::tick()
     while (_gpsSerial.available()) _gps.encode(_gpsSerial.read());
     if (_gps.time.isUpdated() && _gps.date.isValid() && _gps.time.isValid()) {
         if (_gpsLastSync == 0 || now_ms - _gpsLastSync >= 600000UL) {
-            struct tm t = {};
-            t.tm_year = _gps.date.year() - 1900;
-            t.tm_mon  = _gps.date.month() - 1;
-            t.tm_mday = _gps.date.day();
-            t.tm_hour = _gps.time.hour();
-            t.tm_min  = _gps.time.minute();
-            t.tm_sec  = _gps.time.second();
-            if (t.tm_year >= 124) {
-                struct timeval tv = { mktime(&t), 0 };
+            // Empty RMC fields (no fix) decode as 2000-00-00: see TimeCheck.h.
+            uint32_t epoch = timecheck::plausibleUtc(
+                _gps.date.year(), _gps.date.month(), _gps.date.day(),
+                _gps.time.hour(), _gps.time.minute(), _gps.time.second());
+            if (epoch) {
+                struct timeval tv = { (time_t)epoch, 0 };
                 settimeofday(&tv, nullptr);
                 _gpsLastSync = now_ms;
                 OPS_LOG("GPS", "RTC synced from GPS");

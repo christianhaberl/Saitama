@@ -7,6 +7,7 @@
 #include "Board.h"
 #include "../utils/Config.h"
 #include "../utils/Log.h"
+#include "../utils/TimeCheck.h"
 #include <Wire.h>
 #include <sys/time.h>
 
@@ -223,24 +224,29 @@ void Board::tick() {
     while (_gpsSerial.available()) {
         _gps.encode(_gpsSerial.read());
     }
-    // Sync system RTC from GPS: immediately on first valid fix, then at most once per 10 minutes.
-    // GPS provides UTC; ESP32 defaults to UTC timezone so mktime() is correct here.
+    // Sync system RTC from GPS: immediately on the first plausible GPS time, then at most once per 10 minutes.
+    // Without a fix the receiver still sends RMC with empty date/time fields, which
+    // TinyGPS++ marks valid and decodes as 2000-00-00 00:00:00 — timecheck rejects it.
     if (_gps.time.isUpdated() && _gps.date.isValid() && _gps.time.isValid()) {
         uint32_t now_ms = millis();
         if (_gpsLastSync == 0 || now_ms - _gpsLastSync >= 600000UL) {
-            struct tm t = {};
-            t.tm_year = _gps.date.year() - 1900;
-            t.tm_mon  = _gps.date.month() - 1;
-            t.tm_mday = _gps.date.day();
-            t.tm_hour = _gps.time.hour();
-            t.tm_min  = _gps.time.minute();
-            t.tm_sec  = _gps.time.second();
-            struct timeval tv = { mktime(&t), 0 };
-            settimeofday(&tv, nullptr);
-            _gpsLastSync = now_ms;
-            OPS_LOG("GPS", "RTC synced: %04d-%02d-%02d %02d:%02d:%02d UTC",
-                    _gps.date.year(), _gps.date.month(), _gps.date.day(),
-                    _gps.time.hour(), _gps.time.minute(), _gps.time.second());
+            const int yr = _gps.date.year(), mo = _gps.date.month(), dy = _gps.date.day();
+            const int hr = _gps.time.hour(), mi = _gps.time.minute(), sc = _gps.time.second();
+            uint32_t epoch = timecheck::plausibleUtc(yr, mo, dy, hr, mi, sc);
+            if (epoch) {
+                struct timeval tv = { (time_t)epoch, 0 };
+                settimeofday(&tv, nullptr);
+                _gpsLastSync = now_ms;
+                OPS_LOG("GPS", "RTC synced: %04d-%02d-%02d %02d:%02d:%02d UTC",
+                        yr, mo, dy, hr, mi, sc);
+            } else {
+                static bool s_logged = false;   // once per boot: RMC arrives every second
+                if (!s_logged) {
+                    s_logged = true;
+                    OPS_LOG("GPS", "Ignoring implausible GPS time %04d-%02d-%02d %02d:%02d:%02d (no fix yet?)",
+                            yr, mo, dy, hr, mi, sc);
+                }
+            }
         }
     }
 #endif

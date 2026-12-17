@@ -53,6 +53,7 @@
 #include "../utils/Repeaters.h"
 #include "../hardware/Board.h"
 #include "../utils/GpsMgr.h"
+#include "../utils/TimeCheck.h"
 #include "../version.h"
 #include <cstring>
 #include <cstdio>
@@ -1629,7 +1630,8 @@ static void _openSetTimeDialog() {
 #ifdef OPS_HAS_BUILTIN_GPS
     if (ops::config::get().gpsMode != GPS_MODE_OFF) {
         uint16_t yr4 = 0; uint8_t sc = 0;
-        gpsTime = Board::instance().gpsDateTime(yr4, mo, dy, hr, mi, sc);
+        gpsTime = Board::instance().gpsDateTime(yr4, mo, dy, hr, mi, sc)
+               && ops::timecheck::plausibleUtc(yr4, mo, dy, hr, mi, sc) != 0;
         if (gpsTime) yy = (int)(yr4 % 100);
     }
 #endif

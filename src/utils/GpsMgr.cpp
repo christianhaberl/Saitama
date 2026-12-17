@@ -6,6 +6,7 @@
 #include <time.h>
 #include "Config.h"
 #include "Log.h"
+#include "TimeCheck.h"
 #include "../hardware/Board.h"
 
 namespace ops {
@@ -72,9 +73,9 @@ void GpsMgr::tick()
     _tickClock();
 }
 
-// Board::tick() syncs the clock from the first GPS time it decodes and then
-// at most every 10 minutes. That first time can arrive before a fix (the
-// module's own clock, which may be stale), and nothing corrected it for
+// Board::tick() syncs the clock from the first plausible GPS time it decodes
+// and then at most every 10 minutes. That first time can arrive before a fix
+// (the module's own clock, which may be stale), and nothing corrected it for
 // the next 10 minutes. Every 5 s: with live NMEA and a position fix, put
 // the clock right if it is more than 5 s out.
 void GpsMgr::_tickClock()
@@ -89,16 +90,14 @@ void GpsMgr::_tickClock()
     _clockNmea = nmea;
     if (!fresh || !board.hasGPSFix()) return;
 
+    // Fresh NMEA may be other sentences (GSV) while the time is minutes old.
+    if (board.gpsTimeAgeMs() > 2000) return;
     uint16_t y; uint8_t mo, d, h, mi, s;
-    if (!board.gpsDateTime(y, mo, d, h, mi, s) || y < 2024) return;
-    struct tm t = {};
-    t.tm_year = y - 1900;
-    t.tm_mon  = mo - 1;
-    t.tm_mday = d;
-    t.tm_hour = h;
-    t.tm_min  = mi;
-    t.tm_sec  = s;
-    time_t gpsT = mktime(&t);          // TZ is UTC, as in Board::tick()
+    if (!board.gpsDateTime(y, mo, d, h, mi, s)) return;
+    // hasGPSFix() stays true once a fix was ever seen, so check the fields too.
+    uint32_t epoch = timecheck::plausibleUtc(y, mo, d, h, mi, s);
+    if (!epoch) return;
+    time_t gpsT = (time_t)epoch;
     time_t sysT = time(nullptr);
     long diff = (long)(gpsT - sysT);
     if (diff > 5 || diff < -5) {
