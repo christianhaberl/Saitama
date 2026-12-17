@@ -156,20 +156,9 @@ void Board::init()
 
     analogReadResolution(12);
 
-    // Seed the clock from the build time until GPS or the mesh sets it.
+    // Seed the clock from the build time (UTC) until GPS or the mesh sets it.
     {
-        static const char* months[] = {
-            "Jan","Feb","Mar","Apr","May","Jun",
-            "Jul","Aug","Sep","Oct","Nov","Dec"
-        };
-        struct tm tm = {};
-        char mon[4] = {};
-        sscanf(__DATE__, "%3s %d %d", mon, &tm.tm_mday, &tm.tm_year);
-        sscanf(__TIME__, "%d:%d:%d",  &tm.tm_hour, &tm.tm_min, &tm.tm_sec);
-        tm.tm_year -= 1900;
-        for (int i = 0; i < 12; i++)
-            if (strcmp(mon, months[i]) == 0) { tm.tm_mon = i; break; }
-        struct timeval tv = { mktime(&tm), 0 };
+        struct timeval tv = { (time_t)timecheck::buildEpoch(), 0 };
         settimeofday(&tv, nullptr);
     }
 

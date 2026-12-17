@@ -20,9 +20,13 @@ namespace timecheck {
 // January 2038.
 static constexpr int MAX_YEAR = 2037;
 
-// One day before the date this file was compiled (__DATE__), 00:00:00 UTC.
-// A real time can't be older than the firmware; the spare day covers a build
-// machine east of UTC, whose local date runs ahead of the UTC date.
+// When this firmware was built, as a UTC epoch: OPS_BUILD_EPOCH from
+// pre_build.py. Without it (host tests, other build systems) __DATE__ and
+// __TIME__, which are the build machine's local time read as UTC.
+uint32_t buildEpoch();
+
+// One day before buildEpoch(). A real time can't be older than the firmware;
+// the spare day covers a build machine whose clock is a little ahead.
 uint32_t buildFloorEpoch();
 
 // Seconds since 1970-01-01 00:00:00 UTC for a calendar date and time, or 0

@@ -1,8 +1,9 @@
 // Saitama — TimeCheck unit tests (host-side, no Arduino)
 // Copyright 2026 Saitama — GPL-3.0-or-later
 //
-// Build and run on a desktop:
+// Build and run on a desktop (the second line tests the pre_build.py path):
 //   c++ -std=c++14 test/test_time_check.cpp src/utils/TimeCheck.cpp -o /tmp/tc && /tmp/tc
+//   c++ -std=c++14 -DOPS_BUILD_EPOCH=$(date +%s)UL test/test_time_check.cpp src/utils/TimeCheck.cpp -o /tmp/tc && /tmp/tc
 
 #include "../src/utils/TimeCheck.h"
 #include <cstdio>
@@ -70,13 +71,16 @@ int main()
     CHECK(plausibleEpoch(floor2026, floor2026));
     CHECK(!plausibleEpoch(2145916800u, floor2026));              // 2038-01-01
 
-    // The build floor is one day before the compile date, so a time taken
-    // while this test runs (the same day it was built) passes.
+    // The build floor is one day before the build time, so a time taken
+    // while this test runs (right after it was built) passes.
     const uint32_t bf = buildFloorEpoch();
-    CHECK(bf >= toEpoch(2025, 1, 1, 0, 0, 0));
-    CHECK(bf % 86400u == 0);
+    CHECK(bf >= toEpoch(2025, 1, 1, 0, 0, 0) - 86400u);
+    CHECK(buildEpoch() - bf == 86400u);
     CHECK(plausibleEpoch((uint32_t)time(nullptr)));
     CHECK(!plausibleEpoch(bf - 1));
+#ifdef OPS_BUILD_EPOCH
+    CHECK(buildEpoch() == (uint32_t)OPS_BUILD_EPOCH);
+#endif
 
     if (s_fail == 0) printf("All TimeCheck tests passed.\n");
     return s_fail ? 1 : 0;

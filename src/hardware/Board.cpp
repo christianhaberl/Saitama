@@ -141,25 +141,13 @@ void Board::init() {
     OPS_LOG("Board", "GPS serial started (RX=%d TX=%d)", PIN_GPS_RX, PIN_GPS_TX);
 #endif
 
-    // 7) Seed ESP32 RTC from compile timestamp so the clock shows something
-    //    useful before GPS/NTP sets it properly.
+    // 7) Seed the clock with the build time (UTC, utils/TimeCheck.h) so it
+    //    shows something close before GPS or the mesh sets it properly.
     {
-        static const char* months[] = {
-            "Jan","Feb","Mar","Apr","May","Jun",
-            "Jul","Aug","Sep","Oct","Nov","Dec"
-        };
-        struct tm tm = {};
-        char mon[4] = {};
-        sscanf(__DATE__, "%3s %d %d", mon, &tm.tm_mday, &tm.tm_year);
-        sscanf(__TIME__, "%d:%d:%d",  &tm.tm_hour, &tm.tm_min, &tm.tm_sec);
-        tm.tm_year -= 1900;
-        for (int i = 0; i < 12; i++) {
-            if (strcmp(mon, months[i]) == 0) { tm.tm_mon = i; break; }
-        }
-        time_t ct = mktime(&tm);
-        struct timeval tv = { ct, 0 };
+        struct timeval tv = { (time_t)timecheck::buildEpoch(), 0 };
         settimeofday(&tv, nullptr);
-        OPS_LOG("Board", "RTC seeded from compile time: %s %s", __DATE__, __TIME__);
+        OPS_LOG("Board", "RTC seeded from build time: %lu (UTC)",
+                (unsigned long)tv.tv_sec);
     }
 
     _initialized = true;
