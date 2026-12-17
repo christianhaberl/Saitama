@@ -52,8 +52,14 @@ void setup() {
     // Never block on USB CDC. Once a host has been seen, HWCDC defaults to a
     // 100 ms write timeout, so every log line stalls the loop (and delays
     // reading the radio) whenever the port is plugged in but nobody is
-    // reading it. With 0, output is dropped instead when the buffer is full.
-    Serial.setTxTimeoutMs(0);
+    // reading it. 0 is worse, not better: HWCDC::write() (Arduino-ESP32
+    // 2.0.17) counts "tries = tx_timeout_ms" down by one per millisecond
+    // without progress, and from 0 that wraps to 4294967295 — once the
+    // 4 KB ring is full, the loop then waits in delay(1) until the host reads
+    // again (seen: 21 minutes, a frozen screen, missed packets). With 1 ms,
+    // the first write that finds the ring full marks the host as gone, and
+    // output is dropped until it reads again.
+    Serial.setTxTimeoutMs(1);
     delay(500);   // Short settle; ARDUINO_USB_CDC_ON_BOOT=1 means CDC is up at boot
 
     OPS_LOG("main", "Saitama v" OPS_VERSION_STRING " starting");
