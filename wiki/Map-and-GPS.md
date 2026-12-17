@@ -42,10 +42,16 @@ python3 scripts/download_tiles.py \
     --lat 51.5 --lng -0.1 --radius 20 --zoom 10-14
 ```
 
-Use your own latitude and longitude. `--radius` is in kilometres. Stay within the
-[OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/):
-the script is limited to 2 requests a second, and large areas at high zoom are a lot
-of tiles.
+Use your own latitude and longitude. `--radius` is in kilometres.
+
+**Mind the tile server's rules.** The script fetches day tiles from
+`tile.openstreetmap.org`. Its
+[tile usage policy](https://operations.osmfoundation.org/policies/tiles/) now
+prohibits bulk downloading and offline use outright, including "pre-seeding"
+large areas or multiple zoom levels in advance, which is what this script does.
+Its 2-requests-a-second limit does not make that allowed. Pass `--url` with a
+tile server whose terms permit offline use, or render tiles yourself from
+OpenStreetMap data.
 
 **With a GUI tool:** [map-tiles-downloader](https://github.com/tekk/map-tiles-downloader).
 Export standard OSM tiles and put them under `/maps/osm/day`.

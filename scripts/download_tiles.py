@@ -30,11 +30,12 @@ Usage:
 
 Requirements: requests (pip install requests)
 
-WARNING: This uses the OpenStreetMap tile server which has usage policies.
-See: https://operations.osmfoundation.org/policies/tiles/
-- Rate limit: max 2 requests/second
-- Provide a valid User-Agent
-- Don't bulk-download the planet
+WARNING: Day tiles come from tile.openstreetmap.org. Its tile usage policy
+(https://operations.osmfoundation.org/policies/tiles/) prohibits bulk
+downloading and offline use, including pre-seeding areas or zoom levels in
+advance, which is what this script does. Rate limiting (2 requests/second
+here) and a User-Agent do not make that allowed. Use --url with a tile server
+whose terms permit offline use, or render your own tiles.
 """
 
 import argparse
