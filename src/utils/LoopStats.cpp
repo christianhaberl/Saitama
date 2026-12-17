@@ -7,7 +7,8 @@
 
 namespace ops { namespace loopstats {
 
-static constexpr uint32_t WINDOW_MS = 10000;
+static constexpr uint32_t WINDOW_MS    = 10000;
+static constexpr uint32_t STALL_LOG_MS = 2000;   // log a loop gap this long
 
 static uint32_t s_lastUs     = 0;
 static uint32_t s_windowAt   = 0;
@@ -18,6 +19,7 @@ static uint32_t s_over50     = 0;
 static uint32_t s_over250    = 0;
 
 static uint32_t s_secStartUs[SECTION_COUNT] = {};
+static uint32_t s_secPassMs[SECTION_COUNT]  = {};   // durations in the pass now running
 static uint32_t s_secCurMax[SECTION_COUNT]  = {};
 static uint32_t s_secPrevMax[SECTION_COUNT] = {};
 
@@ -30,8 +32,17 @@ void mark()
         if (gapMs > s_peakMs)   s_peakMs   = gapMs;
         if (gapMs > 50)  s_over50++;
         if (gapMs > 250) s_over250++;
+        // A stall freezes the screen and leaves received packets unread. Say
+        // where the time went in that pass; a gap far above the sum of the
+        // sections means the loop task was not scheduled at all.
+        if (gapMs >= STALL_LOG_MS)
+            OPS_LOG("Loop", "stall %lu ms: Board %lu, Mesh %lu, UI %lu (Draw %lu), Serial %lu ms",
+                    (unsigned long)gapMs, (unsigned long)s_secPassMs[BOARD],
+                    (unsigned long)s_secPassMs[MESH], (unsigned long)s_secPassMs[UI],
+                    (unsigned long)s_secPassMs[UI_DRAW], (unsigned long)s_secPassMs[SERIAL_IO]);
     }
     s_lastUs = nowUs;
+    for (int i = 0; i < SECTION_COUNT; i++) s_secPassMs[i] = 0;
 
     uint32_t nowMs = millis();
     if (nowMs - s_windowAt >= WINDOW_MS) {
@@ -60,6 +71,7 @@ void end(Section s)
 {
     uint32_t ms = (micros() - s_secStartUs[s]) / 1000;
     if (ms > s_secCurMax[s]) s_secCurMax[s] = ms;
+    s_secPassMs[s] += ms;
     // Serial is non-blocking (setTxTimeoutMs(0)), so this can't add a stall.
     // UI / Draw are not logged: a screen change or full redraw routinely
     // takes 100-200 ms and only filled the log. Their maxima are still

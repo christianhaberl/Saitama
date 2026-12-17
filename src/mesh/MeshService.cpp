@@ -4064,7 +4064,14 @@ bool MeshService::lightSleep(uint32_t maxMs) {
     }
     esp_sleep_enable_gpio_wakeup();
     esp_sleep_enable_timer_wakeup((uint64_t)maxMs * 1000ULL);
+    int64_t sleptFromUs = esp_timer_get_time();
     esp_light_sleep_start();
+    // The loop stats skip sleeps; a sleep far longer than its timer would
+    // otherwise leave received packets unread without a trace.
+    int64_t sleptMs = (esp_timer_get_time() - sleptFromUs) / 1000;
+    if (sleptMs > (int64_t)maxMs + 1000)
+        OPS_LOG("Sleep", "light sleep overran: %lu ms for a %lu ms timer (wake cause %d)",
+                (unsigned long)sleptMs, (unsigned long)maxMs, (int)esp_sleep_get_wakeup_cause());
 
     s_sleepStats.sleeps++;
     switch (esp_sleep_get_wakeup_cause()) {
