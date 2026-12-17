@@ -9,6 +9,7 @@
 #include "SDCard.h"
 #include "Log.h"
 #include "Crypto.h"
+#include "TimeZone.h"
 #include <Preferences.h>
 #include <SD.h>
 #include <ArduinoJson.h>
@@ -100,6 +101,7 @@ static void setDefaults(Config& c) {
     c.touchCalYScale   = 1.0f;
     c.touchCalYOff     = 0.0f;
     memset(c.timeSrcKey, 0, sizeof(c.timeSrcKey));   // no time source
+    c.tzRule[0]        = '\0';   // fixed offset (tzOffsetMin)
 }
 
 // ── SD JSON helpers ────────────────────────────────────────────────
@@ -188,6 +190,7 @@ static void _saveToSD() {
         if (any) crypto::toHex(s_cfg.timeSrcKey, sizeof(s_cfg.timeSrcKey), hex, sizeof(hex));
         doc["timeSrc"] = hex;
     }
+    doc["tzRule"]       = s_cfg.tzRule;
     JsonArray chArr = doc["channels"].to<JsonArray>();
     for (int i = 0; i < 10; i++) {
         JsonObject ch = chArr.add<JsonObject>();
@@ -304,6 +307,8 @@ static bool _loadFromSD() {
     s_cfg.touchCalYOff   = doc["tcYOff"]   | 0.0f;
     if (!crypto::fromHex(doc["timeSrc"] | "", s_cfg.timeSrcKey, sizeof(s_cfg.timeSrcKey)))
         memset(s_cfg.timeSrcKey, 0, sizeof(s_cfg.timeSrcKey));
+    strncpy(s_cfg.tzRule, doc["tzRule"] | "", sizeof(s_cfg.tzRule) - 1);
+    s_cfg.tzRule[sizeof(s_cfg.tzRule) - 1] = '\0';
     if (doc["channels"].is<JsonArray>()) {
         JsonArray chArr = doc["channels"].as<JsonArray>();
         int i = 0;
@@ -373,6 +378,12 @@ static bool _normTimezone(Config& c) {
 static bool _sanitize(Config& c) {
     bool fixed = _normTimezone(c);
     c.bleName[sizeof(c.bleName) - 1] = '\0';
+    c.tzRule[sizeof(c.tzRule) - 1] = '\0';
+    if (c.tzRule[0] && !tz::parsePosix(c.tzRule, nullptr)) {
+        OPS_LOG("Config", "Time zone rule invalid - using the fixed offset");
+        c.tzRule[0] = '\0';
+        fixed = true;
+    }
     if (c.brightness < 128 || c.brightness > 255) {
         OPS_LOG("Config", "Brightness %d out of range - reset to 200", c.brightness);
         c.brightness = 200;
@@ -391,7 +402,28 @@ static bool _sanitize(Config& c) {
     return fixed;
 }
 
+// Sets TZ from the config: the rule, or the fixed offset as a rule.
+static void _applyTimezone() {
+    char fixedRule[tz::RULE_MAX];
+    const char* rule = s_cfg.tzRule;
+    if (!rule[0]) {
+        int16_t m = (s_cfg.tzOffsetMin == TZ_UNSET) ? (int16_t)(s_cfg.timezoneOffsetHours * 60)
+                                                    : s_cfg.tzOffsetMin;
+        tz::fixedRule(m, fixedRule, sizeof(fixedRule));
+        rule = fixedRule;
+    }
+    if (!tz::apply(rule)) OPS_LOG("Config", "Time zone rule not accepted by the C library");
+}
+
+static void _load();
+
 void config::init() {
+    _load();
+    _applyTimezone();
+}
+
+static void _load() {
+    using config::save;
     setDefaults(s_cfg);
 
     // ── NVS primary (blob format) ───────────────────────────────────────
@@ -577,7 +609,9 @@ void config::scrubSdSecrets() {
 
 int config::reloadFromSD() {
     if (!_loadFromSD()) return -1;
+    _sanitize(s_cfg);
     save();
+    _applyTimezone();
     return 1;
 }
 
@@ -630,9 +664,8 @@ bool config::kbAutoWindowActive() {
 }
 
 time_t config::localEpoch() {
-    int16_t m = (s_cfg.tzOffsetMin == TZ_UNSET) ? (int16_t)(s_cfg.timezoneOffsetHours * 60)
-                                                : s_cfg.tzOffsetMin;
-    return time(nullptr) + (time_t)m * 60;
+    time_t now = time(nullptr);
+    return now + (time_t)tz::utcOffsetSec(now);
 }
 
 const char* config::bleDeviceName() {
@@ -646,7 +679,33 @@ void config::setTimezoneMinutes(int minutes) {
     if (minutes < TZ_MIN_MIN) minutes = TZ_MIN_MIN;
     if (minutes > TZ_MAX_MIN) minutes = TZ_MAX_MIN;
     s_cfg.tzOffsetMin = (int16_t)minutes;
+    s_cfg.tzRule[0]   = '\0';   // a fixed offset replaces a rule
     save();
+    _applyTimezone();
+}
+
+bool config::setTimezoneRule(const char* rule) {
+    if (!rule) rule = "";
+    if (rule[0] && !tz::parsePosix(rule, nullptr)) return false;
+    char prev[sizeof(s_cfg.tzRule)];
+    memcpy(prev, s_cfg.tzRule, sizeof(prev));
+    strncpy(s_cfg.tzRule, rule, sizeof(s_cfg.tzRule) - 1);
+    s_cfg.tzRule[sizeof(s_cfg.tzRule) - 1] = '\0';
+    if (rule[0]) {
+        // Test it before saving: newlib falls back to UTC on a rule it can't read.
+        if (!tz::apply(rule)) {
+            memcpy(s_cfg.tzRule, prev, sizeof(prev));
+            _applyTimezone();
+            return false;
+        }
+        // Keep the fixed offset near the rule's current one: Settings shows it
+        // as the starting point, and older firmware falls back to it.
+        int m = (int)(tz::utcOffsetSec(time(nullptr)) / 60);
+        s_cfg.tzOffsetMin = (int16_t)(m >= 0 ? (m + 7) / 15 * 15 : -((-m + 7) / 15 * 15));
+    }
+    save();
+    _applyTimezone();
+    return true;
 }
 
 void config::setTimeSource(const uint8_t* pubKey32) {

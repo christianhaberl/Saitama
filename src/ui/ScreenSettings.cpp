@@ -556,9 +556,15 @@ void ScreenSettings::_buildList(lv_obj_t* parent) {
     }
     _addRow(_list, LV_SYMBOL_LOOP, lang::tr(lang::TR_DATE_TIME), dtBuf, 10);
 
-    // Timezone row
-    char tzBuf[12];
-    _fmtTzVal(tzBuf, sizeof(tzBuf), cfg.tzOffsetMin / 15);
+    // Timezone row: with a rule (Terminal "set tz") its current offset.
+    char tzBuf[24];
+    if (cfg.tzRule[0]) {
+        int curMin = (int)((ops::config::localEpoch() - time(nullptr)) / 60);
+        _fmtTzVal(tzBuf, sizeof(tzBuf), curMin / 15);
+        strncat(tzBuf, " (rule)", sizeof(tzBuf) - strlen(tzBuf) - 1);
+    } else {
+        _fmtTzVal(tzBuf, sizeof(tzBuf), cfg.tzOffsetMin / 15);
+    }
     _addRow(_list, LV_SYMBOL_LOOP, lang::tr(lang::TR_TIMEZONE), tzBuf, 20);
     _addRow(_list, LV_SYMBOL_DOWNLOAD, lang::tr(lang::TR_FW_UPDATE), "v" OPS_VERSION_STRING, 11);
     _addRow(_list, LV_SYMBOL_PLUS, lang::tr(lang::TR_AUTO_ADD),     "", 12);
@@ -1607,8 +1613,10 @@ static void _onSTSave(lv_event_t* /*e*/) {
     t.tm_mday = getVal(s_stCtx.taDay);
     t.tm_mon  = getVal(s_stCtx.taMon) - 1;
     t.tm_year = (2000 + getVal(s_stCtx.taYear)) - 1900;  // YY → 20YY
-    // User entered local time; convert to UTC by subtracting the offset before storing.
-    time_t ts = mktime(&t) - (ops::config::localEpoch() - time(nullptr));
+    // User entered local time: mktime() reads it in the configured zone (TZ
+    // is set, see utils/TimeZone.h), daylight saving worked out (-1).
+    t.tm_isdst = -1;
+    time_t ts = mktime(&t);
     struct timeval tv = { ts, 0 };
     settimeofday(&tv, nullptr);
     OPS_LOG("Settings", "Time set: %04d-%02d-%02d %02d:%02d",
@@ -1947,6 +1955,15 @@ static void _openTimezoneDialog() {
     lv_label_set_text(s_tzCtx.valLbl, initBuf);
     lv_obj_set_style_text_color(s_tzCtx.valLbl, theme::TEXT, 0);
     lv_obj_set_style_text_font(s_tzCtx.valLbl, &lv_font_montserrat_12, 0);
+
+    if (ops::config::get().tzRule[0]) {
+        // A daylight-saving rule from the Terminal is active; a fixed offset
+        // saved here replaces it.
+        lv_obj_t* note = lv_label_create(panel);
+        lv_label_set_text(note, "Save replaces the time zone rule");
+        lv_obj_set_style_text_color(note, theme::TEXT_MUTED, 0);
+        lv_obj_set_style_text_font(note, &lv_font_montserrat_10, 0);
+    }
 
     // Slider in quarter hours: UTC-12:00 to UTC+14:00 (India +5:30, Nepal
     // +5:45, Newfoundland -3:30 ...).

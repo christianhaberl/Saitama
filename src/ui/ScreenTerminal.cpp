@@ -35,6 +35,7 @@
 #include "Theme.h"
 #include "../mesh/MeshService.h"
 #include "../utils/Config.h"
+#include "../utils/TimeZone.h"
 #include "../utils/Crypto.h"
 #include "../utils/StoragePassword.h"
 #include "../utils/SecretArg.h"
@@ -827,6 +828,52 @@ static bool _extractJsonStr(const char* json, const char* key, char* out, int ou
     return true;
 }
 
+// ── set/get tz ───────────────────────────────────────────────────────
+// A POSIX TZ rule (daylight saving included) or a fixed UTC offset.
+
+static void _setTimeZone(const char* arg)
+{
+    int minutes = 0;
+    if (!arg[0]) {
+        ScreenTerminal::appendLine("Usage: set tz <POSIX TZ rule>  |  set tz <+H[:MM] or minutes>");
+        ScreenTerminal::appendLine("  e.g. a rule \"std offset dst,start,end\"; see the wiki");
+        return;
+    }
+    if (ops::tz::parseOffset(arg, &minutes)) {
+        ops::config::setTimezoneMinutes(minutes);
+    } else if (!ops::config::setTimezoneRule(arg)) {
+        ScreenTerminal::appendLine("Not a POSIX TZ rule or UTC offset - nothing changed.");
+        return;
+    }
+    ScreenLauncher::refreshClock();
+    ScreenTerminal::appendLine("Time zone set.");
+}
+
+static void _showTimeZone()
+{
+    const auto& cfg = ops::config::get();
+    char buf[96];
+    char fixedRule[ops::tz::RULE_MAX];
+    if (cfg.tzRule[0]) {
+        snprintf(buf, sizeof(buf), "TZ: %s", cfg.tzRule);
+    } else {
+        ops::tz::fixedRule(cfg.tzOffsetMin, fixedRule, sizeof(fixedRule));
+        snprintf(buf, sizeof(buf), "TZ: fixed offset (%s)", fixedRule);
+    }
+    ScreenTerminal::appendLine(buf);
+    time_t now = time(nullptr);
+    struct tm lt;
+    localtime_r(&now, &lt);
+    int off = (int)(ops::tz::utcOffsetSec(now) / 60);
+    int a = off < 0 ? -off : off;
+    char zone[16] = "";
+    strftime(zone, sizeof(zone), "%Z", &lt);
+    snprintf(buf, sizeof(buf), "  Local: %04d-%02d-%02d %02d:%02d:%02d %s (UTC%c%d:%02d)%s",
+             lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min, lt.tm_sec,
+             zone, off < 0 ? '-' : '+', a / 60, a % 60, lt.tm_isdst > 0 ? " DST" : "");
+    ScreenTerminal::appendLine(buf);
+}
+
 // Short name of a LoRa profile (MeshService::applyLoraProfile() order).
 static const char* _profileShort(uint8_t p)
 {
@@ -1039,6 +1086,7 @@ void ScreenTerminal::_dispatch(const char* raw) {
         appendLine("  clock [analog]");
         appendLine("  saitama-scr   - show the Saitama screensaver");
         appendLine("  time <epoch-seconds>");
+        appendLine("  set tz <POSIX rule|+H[:MM]>  |  get tz");
         appendLine("  memory");
         appendLine("  battery");
         appendLine("  power  - open power monitor screen");
@@ -1579,6 +1627,8 @@ void ScreenTerminal::_dispatch(const char* raw) {
             if (mesh.initialized()) mesh.setCodingRate((uint8_t)cr);
             snprintf(buf, sizeof(buf), "CR: %d", cr);
             appendLine(buf);
+        } else if (strcmp(sub, "tz") == 0) {
+            _setTimeZone(sub_args);
         } else if (strcmp(sub, "tx") == 0) {
             if (!sub_args[0]) { appendLine("Usage: set tx <dBm>  (-17 to 22)"); return; }
             int tx = atoi(sub_args);
@@ -1622,7 +1672,9 @@ void ScreenTerminal::_dispatch(const char* raw) {
 
     // ── get {radio|...} ───────────────────────────────────────────────
     if (strcmp(cmd, "get") == 0) {
-        if (strcmp(args, "radio") == 0) {
+        if (strcmp(args, "tz") == 0) {
+            _showTimeZone();
+        } else if (strcmp(args, "radio") == 0) {
             const auto& cfg = ops::config::get();
             auto& mesh = MeshService::instance();
             char buf[72];

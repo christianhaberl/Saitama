@@ -17,6 +17,8 @@ Received messages also appear in the Terminal, as do replies from repeaters.
 | `set af on\|off` | Forward (repeat) other nodes' packets. Off by default, as on a MeshCore companion: it has no hop limit, region or loop check, so leave relaying to repeaters. |
 | `clock [analog]` | Show the time and start the clock screensaver. |
 | `time <epoch-seconds>` | Set the clock. |
+| `set tz <rule>` / `set tz <offset>` | Set the time zone: a POSIX TZ rule with daylight saving (see below), or a fixed offset such as `+1`, `-3:30` or `+60` (minutes). |
+| `get tz` | Show the time zone and the local time. |
 | `set timesrc <name\|hex>` / `set timesrc off` | Take the clock from a trusted node (see below). |
 | `get timesrc` | Show the time source and when it last set the clock. |
 | `memory` | Free memory. |
@@ -42,6 +44,25 @@ minutes. Only that node's key counts: adverts are signed and DMs are
 encrypted for you, so no other node can set your clock. The clock goes
 forward to the node's time, and back only when it is more than 2 minutes
 ahead. The node must have been heard (or saved with its key) when you set it.
+
+**Time zones with daylight saving.** Settings > Timezone sets a fixed
+offset. For a zone with daylight saving, give its POSIX TZ rule with
+`set tz`: standard name and offset, daylight name, and the start and end of
+daylight saving. POSIX counts offsets west of UTC as positive, so UTC+1 is
+written `-1`. Examples:
+
+| Zone | Rule |
+|---|---|
+| Central Europe | `CET-1CEST,M3.5.0,M10.5.0/3` |
+| UK, Ireland, Portugal | `GMT0BST,M3.5.0/1,M10.5.0` |
+| US Eastern | `EST5EDT,M3.2.0,M11.1.0` |
+| US Central | `CST6CDT,M3.2.0,M11.1.0` |
+| India (no daylight saving) | `IST-5:30` |
+
+For any other zone: on Linux or macOS the last line of
+`/usr/share/zoneinfo/<Area>/<City>` is its rule
+(`tail -n1 /usr/share/zoneinfo/Europe/Vienna`). All times on the device
+(clock, screensaver, messages, contacts, last heard) follow the zone.
 
 ## Messages and contacts
 

@@ -136,6 +136,9 @@ struct Config {
     // the contact whose adverts and DMs may set the clock while GPS doesn't;
     // all zero = off. See utils/MeshTime.h.
     uint8_t    timeSrcKey[32];
+    // Time zone as a POSIX TZ rule (Terminal "set tz"), daylight saving
+    // included; empty = the fixed tzOffsetMin. See utils/TimeZone.h.
+    char       tzRule[48];
 };
 
 static constexpr int16_t TZ_UNSET   = INT16_MIN;
@@ -173,13 +176,16 @@ namespace config {
 
     // The name BLE advertises: bleName, else the node name.
     const char* bleDeviceName();
-    // Sets the UTC offset (minutes, rounded to 15) and saves.
+    // Sets a fixed UTC offset (minutes, rounded to 15), drops a tzRule, saves.
     void setTimezoneMinutes(int minutes);
+    // Sets a POSIX TZ rule and saves; "" = back to the fixed offset. False
+    // (nothing changed) when the rule is invalid.
+    bool setTimezoneRule(const char* rule);
     // Sets the trusted time source (32-byte public key; nullptr = off) and saves.
     void setTimeSource(const uint8_t* pubKey32);
 
-    // Returns time(nullptr) adjusted by tzOffsetMin.
-    // Use with gmtime_r() wherever local time needs to be displayed.
+    // Returns time(nullptr) shifted to local time (tzRule or tzOffsetMin);
+    // use with gmtime_r(). localtime_r() gives the same, as TZ is set.
     time_t localEpoch();
     // True while night mode is on and the local time is inside its window
     // (false until the clock is set).
