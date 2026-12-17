@@ -4319,7 +4319,7 @@ static void _rmUpdateNote() {
     switch (s_rmCtx.sel) {
         case ops::RADIO_POWER_DUTY_CYCLE:
             snprintf(buf, sizeof(buf),
-                     "Radio sleeps 250ms/250ms when idle.\n"
+                     "Radio naps shorter than a preamble.\n"
                      "Saves power; adds receive latency.\n"
                      "Stays on %.3f MHz.", (double)st.freqMHz);
             break;

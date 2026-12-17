@@ -6,7 +6,7 @@ selected in **Settings → Radio Mode**:
 | Mode | Behaviour |
 |---|---|
 | **Continuous RX** | Radio listens continuously on one fixed frequency. Highest power draw, lowest latency. Default. |
-| **LoRa Duty Cycle** | SX1262 hardware RX duty cycle (250 ms RX / 250 ms sleep) once the channel has been idle for 10 s. Fixed frequency. |
+| **LoRa Duty Cycle** | SX1262 hardware RX duty cycle once the channel has been idle for 10 s, with sleep windows shorter than the preamble (RadioLib `startReceiveDutyCycleAuto()`; 66 ms sleep / 37 ms RX at SF8, 62.5 kHz). Fixed frequency. |
 | **FHSS** | The radio retunes every 8 s to a channel derived from a keyed hop sequence. |
 
 This document covers the third one.

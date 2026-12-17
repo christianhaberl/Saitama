@@ -221,8 +221,6 @@ static uint32_t s_dcLastRecvCount = 0;
 static uint32_t s_dcLastSentCount = 0;
 static bool     s_dcApplied       = false;
 static bool     s_dcSuspended     = false;
-static constexpr uint32_t DC_RX_US  = 250000;  // 250 ms RX — 50 % duty cycle
-static constexpr uint32_t DC_SLP_US = 250000;  // 250 ms sleep
 static constexpr uint32_t DC_ARM_MS = 10000;   // arm after 10 s idle (less aggressive)
 
 // ── OMSMesh ────────────────────────────────────────────────────────
@@ -3714,9 +3712,15 @@ static void _tickDutyCycle() {
     // Arm after DC_ARM_MS of no TX/RX activity.
     if (!s_dcApplied && radio_driver.isInRecvMode()) {
         if (millis() - s_dcLastPacketMs >= DC_ARM_MS) {
-            sx1262.startReceiveDutyCycle(DC_RX_US, DC_SLP_US);
+            // Sleep and listen windows from our preamble length (MeshCore
+            // sends the same): a sleep never outlasts a preamble, so no
+            // packet is slept through. A fixed 250/250 ms lost packets
+            // whose preamble (32 symbols = 131 ms at SF8/62.5 kHz) fell into
+            // a sleep. Where the preamble is too short to sleep at all,
+            // RadioLib stays in continuous RX.
+            sx1262.startReceiveDutyCycleAuto();
             s_dcApplied = true;
-            OPS_LOG("Mesh", "LoRa duty cycle armed (250ms/250ms)");
+            OPS_LOG("Mesh", "LoRa duty cycle armed (sleep windows shorter than a preamble)");
         }
     }
 }

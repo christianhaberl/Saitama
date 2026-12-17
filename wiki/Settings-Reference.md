@@ -14,7 +14,7 @@ Cardputer only appear on that device.
 | **Channels** | Add, edit or remove channels and their keys (PSK). Empty key on a `#name` channel = derived from the name. |
 | **Radio** | The radio preset (see [First setup](First-Setup)) or Custom frequency / SF / BW / CR. |
 | **Power** | Transmit power. |
-| **Radio Mode** | **Continuous RX** (always listening), **LoRa Duty Cycle** (the radio sleeps 250 ms in every 500 ms when idle: saves power, adds a little delay), or **FHSS** (frequency hopping, only on 915 MHz presets; see `docs/FHSS.md`). Also holds **Routing**: 1, 2 or 3-byte path hashes. |
+| **Radio Mode** | **Continuous RX** (always listening), **LoRa Duty Cycle** (when idle the radio naps for less than a packet's preamble, e.g. 66 ms asleep / 37 ms listening at SF8 / 62.5 kHz, so no packet is missed; at SF9 and up the preamble is too short to nap and it listens continuously), or **FHSS** (frequency hopping, only on 915 MHz presets; see `docs/FHSS.md`). Also holds **Routing**: 1, 2 or 3-byte path hashes. |
 | **CPU Governor** | Processor speed against battery life. |
 
 ## Display and sound
