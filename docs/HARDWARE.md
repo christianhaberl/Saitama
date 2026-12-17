@@ -52,10 +52,53 @@
 - Supports FAT32, up to 32GB tested
 
 ### GPS (T-Deck Plus only)
-- Built-in GPS module on Grove interface
-- UART: TX=GPIO17, RX=GPIO16
-- 9600 baud, NMEA protocol
+- Built-in GPS module on the Grove interface
+- UART: ESP32 RX=GPIO44, TX=GPIO43 (`Board.cpp`), 38400 baud, NMEA
+- Two module versions ship: u-blox MIA-M10Q (38400 baud) and Quectel L76K
+  (9600 baud), per LilyGo
+  ([T-Deck#52](https://github.com/Xinyuan-LilyGO/T-Deck/issues/52#issuecomment-2392640545)).
+  Saitama opens the port at 38400 only.
+- No enable, reset or wake GPIO for the GPS: LilyGo's `utilities.h` and
+  Meshtastic's `variants/esp32s3/t-deck/variant.h` define only the two UART pins.
 - **Note**: Grove interface unusable on Plus (pins reassigned to GPS)
+
+#### GPS standby: open issue, not changed
+
+`Board::gpsStandby()` sends `$PMTK161,0*28`, a MediaTek command. A u-blox
+M10 ignores it, so with GPS "off" the M10 keeps tracking: 8-10.5 mA at VCC
+plus 2.2-2.4 mA at V_IO (MIA-M10Q data sheet UBX-22015849, Table 16, 3.0 V).
+The Power screen's 0 mA for "off" is therefore wrong on this module. Whether
+the L76K version honours the command was not checked.
+
+The u-blox M10 way is UBX-RXM-PMREQ (class 0x02, id 0x41), 16-byte version,
+`flags` = backup|force (0x06), `wakeupSources` = uartrx (0x08), duration 0:
+
+    B5 62 02 41 10 00  00 00 00 00  00 00 00 00  06 00 00 00  08 00 00 00  61 6B
+
+Sources: u-blox M10 SPG 5.10 Interface Description UBX-21035062 §3.16.6
+(16-byte version only; "Set to 0 to wait for a wakeup signal on a pin");
+MIA-M10Q Integration Manual UBX-21028173 §3.6.3 (software standby needs the
+`force` flag, wakes on UART RX and/or EXTINT, clears the RAM configuration);
+Meshtastic `src/gps/ubx.h` (`_message_PMREQ_10`, same bytes), which wakes by
+writing one 0xFF byte.
+
+Why it is not used yet:
+- u-blox documents the wake only as "rising or falling edge on the UART RX
+  pin"; for the M10 nothing states the wake-up time or whether bytes are lost
+  (the u-blox 8 guidance is: send 0xFF, wait about 0.5 s).
+- Meshtastic's M10 sleep was reported not to engage with duration 0 and
+  uartrx wake ([meshtastic#4061](https://github.com/meshtastic/firmware/issues/4061#issuecomment-2156731554));
+  their fix used an enable pin the T-Deck doesn't have.
+- With no reset or enable pin, a module that does not wake can only be
+  recovered by cutting its power, and whether the T-Deck Plus power switch
+  does that is not documented (the published main-board schematic predates
+  the GPS).
+- The chip has to be detected first (UBX-MON-VER, hwVersion `000A0000`),
+  because the L76K version must not get UBX commands it may misread.
+
+A safe change needs a bench test on an M10 unit with a current meter: enter
+standby, check that NMEA stops, wake with 0xFF, check that NMEA resumes
+(retry if not), and repeat across ESP32 light and deep sleep.
 
 ### Power
 - USB-C (5V input)
