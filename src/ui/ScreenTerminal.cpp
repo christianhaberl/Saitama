@@ -35,6 +35,9 @@
 #include "Theme.h"
 #include "../mesh/MeshService.h"
 #include "../utils/Config.h"
+#include "../utils/Crypto.h"
+#include "../utils/StoragePassword.h"
+#include "../utils/SecretArg.h"
 #include "../utils/Contacts.h"
 #include "../utils/Repeaters.h"
 #include "../utils/AutoAdvert.h"
@@ -708,6 +711,78 @@ void ScreenTerminal::_onHomeClick(lv_event_t* /*e*/) {
     }
 }
 
+// ── Secret arguments ─────────────────────────────────────────────────
+// "set storagepw ..." carries passwords: _onSend() and tickSerial() echo
+// them hidden (utils/SecretArg.h).
+
+// set storagepw <new>              while the factory default is set
+// set storagepw <current> <new>    otherwise
+// Same checks and change as Settings > Storage Password. Never prints the
+// arguments. Passwords with spaces can only be set in Settings.
+static void _setStoragePassword(const char* rest)
+{
+    char buf[2 * (ops::crypto::PASSWORD_MAX + 1) + 2] = {};
+    char* tok[3] = {};
+    int ntok = 0;
+    if (strlen(rest) < sizeof(buf)) {
+        strcpy(buf, rest);
+        for (char* t = strtok(buf, " "); t && ntok < 3; t = strtok(nullptr, " ")) tok[ntok++] = t;
+    } else {
+        ntok = 3;   // longer than any two passwords: report as a usage error
+    }
+
+    const char* cur = nullptr;
+    const char* nw  = nullptr;
+    if (ntok == 1 && ops::crypto::storagePasswordIsDefault()) {
+        cur = ops::crypto::DEFAULT_PASSWORD;
+        nw  = tok[0];
+    } else if (ntok == 2) {
+        cur = tok[0];
+        nw  = tok[1];
+    }
+
+    if (!nw) {
+        if (ntok == 1)
+            ScreenTerminal::appendLine("Storage password is not the default: set storagepw <current> <new>");
+        else
+            ScreenTerminal::appendLine("Usage: set storagepw [<current>] <new>   (4-32 chars, no spaces)");
+    } else {
+        using ops::storagepw::Result;
+        int done = 0, lost = 0;
+        char msg[96];
+        switch (ops::storagepw::change(cur, nw, &done, &lost)) {
+            case Result::Ok:
+                if (lost > 0)
+                    snprintf(msg, sizeof(msg), "Storage password changed. %d re-encrypted, "
+                             "%d could not be read and were forgotten.", done, lost);
+                else
+                    snprintf(msg, sizeof(msg), "Storage password changed. %d stored "
+                             "password(s) re-encrypted.", done);
+                ScreenTerminal::appendLine(msg);
+                break;
+            case Result::NotReady:
+                ScreenTerminal::appendLine("Storage key unavailable.");
+                break;
+            case Result::WrongCurrent:
+                ScreenTerminal::appendLine("Current storage password is wrong.");
+                break;
+            case Result::TooShort:
+                ScreenTerminal::appendLine("New storage password: 4 characters minimum.");
+                break;
+            case Result::TooLong:
+                ScreenTerminal::appendLine("New storage password: 32 characters maximum.");
+                break;
+            case Result::Unchanged:
+                ScreenTerminal::appendLine("That is already the storage password.");
+                break;
+            case Result::SaveFailed:
+                ScreenTerminal::appendLine("Could not save the new storage password.");
+                break;
+        }
+    }
+    memset(buf, 0, sizeof(buf));
+}
+
 // ── _onSend() ────────────────────────────────────────────────────────
 void ScreenTerminal::_onSend(lv_event_t* /*e*/) {
     if (!_input) return;
@@ -715,7 +790,9 @@ void ScreenTerminal::_onSend(lv_event_t* /*e*/) {
     if (!txt || txt[0] == '\0') return;
 
     char line[256];
-    snprintf(line, sizeof(line), "> %s", txt);
+    int secret = s_adminMode ? -1 : ops::secretarg::offset(txt);
+    if (secret >= 0 && txt[secret]) snprintf(line, sizeof(line), "> %.*s [hidden]", secret, txt);
+    else             snprintf(line, sizeof(line), "> %s", txt);
     appendLine(line);
 
     if (s_adminMode) {
@@ -931,6 +1008,24 @@ void ScreenTerminal::_dispatch(const char* raw) {
         strncpy(cmd, input, sizeof(cmd) - 1);
     }
 
+    // ── set storagepw / get storagepw ─────────────────────────────────
+    // Before everything else, so no other handler sees (and prints) the
+    // arguments — also when the space after "storagepw" was forgotten.
+    if (strcmp(cmd, "set") == 0 && strncmp(args, "storagepw", 9) == 0) {
+        if (args[9] == ' ' || args[9] == '\0')
+            _setStoragePassword(args + 9);
+        else
+            appendLine("Usage: set storagepw [<current>] <new>   (4-32 chars, no spaces)");
+        memset(trimmed, 0, sizeof(trimmed));
+        return;
+    }
+    if (strcmp(cmd, "get") == 0 && strcmp(args, "storagepw") == 0) {
+        appendLine(ops::crypto::storagePasswordIsDefault()
+                   ? "Storage password: factory default - set yours: set storagepw <new>"
+                   : "Storage password: set (not the factory default)");
+        return;
+    }
+
     // ── help ──────────────────────────────────────────────────────────
     if (strcmp(cmd, "help") == 0) {
         appendLine("Commands:");
@@ -952,6 +1047,7 @@ void ScreenTerminal::_dispatch(const char* raw) {
         appendLine("  sd  |  sd mount  |  sd unmount  |  sd restore  |  sd ls [path]");
         appendLine("  identity show");
         appendLine("  identity restore");
+        appendLine("  set storagepw [<current>] <new>  |  get storagepw");
         appendLine("  list {n}  |  messages {n|all}  |  clearmessages");
         appendLine("  clearcontacts  |  contacts delete <prefix>");
         appendLine("  find <id>  |  to <name|prefix>  |  send <text>");
@@ -2661,10 +2757,17 @@ void ScreenTerminal::tickSerial() {
             if (_serialLen == 0) continue;     // ignore bare CR/LF
             _serialBuf[_serialLen] = '\0';
             Serial.print("\r\n> ");
-            Serial.println(_serialBuf);        // echo the completed command
+            int secret = ops::secretarg::offset(_serialBuf);
+            if (secret >= 0 && _serialBuf[secret]) {   // echo the command, never a password
+                Serial.write((const uint8_t*)_serialBuf, (size_t)secret);
+                Serial.println(" [hidden]");
+            } else {
+                Serial.println(_serialBuf);    // echo the completed command
+            }
             s_serialCmd = true;
             _dispatch(_serialBuf);
             s_serialCmd = false;
+            if (secret >= 0) memset(_serialBuf, 0, sizeof(_serialBuf));
             _serialLen = 0;
             Serial.print("OPS> ");             // re-print prompt (as at boot)
         } else if ((c == 8 || c == 127) && _serialLen > 0) {
@@ -2673,8 +2776,10 @@ void ScreenTerminal::tickSerial() {
             Serial.print("\b \b");
         } else if (c >= 32 && c < 127 &&
                    _serialLen < (int)sizeof(_serialBuf) - 1) {
+            _serialBuf[_serialLen] = '\0';
+            bool hide = ops::secretarg::offset(_serialBuf) >= 0;
             _serialBuf[_serialLen++] = c;
-            Serial.print(c);                   // echo character
+            Serial.print(hide ? '*' : c);      // echo character (masked in a password)
         }
     }
 }

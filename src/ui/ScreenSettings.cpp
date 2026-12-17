@@ -47,6 +47,7 @@
 #include "../mesh/MeshService.h"
 #include "../mesh/Fhss.h"
 #include "../utils/Crypto.h"
+#include "../utils/StoragePassword.h"
 #include "../utils/Regions.h"
 #include "../utils/BtPin.h"
 #include "../bt/BTCompanionService.h"
@@ -4605,47 +4606,25 @@ static void _onSPSave(lv_event_t* /*e*/)
     if (!nw)  nw  = "";
     if (!cfm) cfm = "";
 
-    if (!ops::crypto::ready()) {
-        _spSetStatus("Storage key unavailable.", theme::RED);
-        return;
-    }
-    if (!ops::crypto::matchesStoragePassword(cur)) {
-        _spSetStatus("Current password is wrong.", theme::RED);
-        return;
-    }
-    size_t nlen = strlen(nw);
-    if (nlen < ops::crypto::PASSWORD_MIN) {
-        _spSetStatus("New password: 4 characters minimum.", theme::RED);
-        return;
-    }
-    if (nlen > ops::crypto::PASSWORD_MAX) {
-        _spSetStatus("New password is too long.", theme::RED);
-        return;
-    }
-    if (strcmp(nw, cfm) != 0) {
+    // Same checks and change as the terminal's "set storagepw"
+    // (utils/StoragePassword.h); the confirm field is this dialog's own.
+    using ops::storagepw::Result;
+    Result r = ops::storagepw::validate(cur, nw);
+    if ((r == Result::Ok || r == Result::Unchanged) && strcmp(nw, cfm) != 0) {
         _spSetStatus("New passwords do not match.", theme::RED);
         return;
     }
-    if (strcmp(nw, cur) == 0) {
-        _spSetStatus("That is already the password.", theme::TEXT_MUTED);
-        return;
+    int done = 0, lost = 0;
+    if (r == Result::Ok) r = ops::storagepw::change(cur, nw, &done, &lost);
+    switch (r) {
+        case Result::Ok:           break;
+        case Result::NotReady:     _spSetStatus("Storage key unavailable.", theme::RED); return;
+        case Result::WrongCurrent: _spSetStatus("Current password is wrong.", theme::RED); return;
+        case Result::TooShort:     _spSetStatus("New password: 4 characters minimum.", theme::RED); return;
+        case Result::TooLong:      _spSetStatus("New password is too long.", theme::RED); return;
+        case Result::Unchanged:    _spSetStatus("That is already the password.", theme::TEXT_MUTED); return;
+        case Result::SaveFailed:   _spSetStatus("Could not save new password.", theme::RED); return;
     }
-
-    if (!ops::crypto::beginRekey(cur, nw)) {
-        _spSetStatus("Could not save new password.", theme::RED);
-        return;
-    }
-    // beginRekey() has already persisted the new password, so this pass must
-    // run and endRekey() must be reached on every path from here.
-    int lost = 0;
-    int done = ops::repeaters::rekeyAdminPasswords(&lost);
-    ops::crypto::endRekey();
-    // Channel PSKs in settings.json are sealed with it as well.
-    ops::config::save();
-    // The SD identity backup is sealed with the storage password too.
-    ops::MeshService::instance().rewriteIdentityBackup();
-
-    OPS_LOG("Settings", "Storage password changed: %d re-encrypted, %d lost", done, lost);
 
     // Stay open and report. A count of forgotten secrets is not something to
     // flash past on the way back to the settings list.

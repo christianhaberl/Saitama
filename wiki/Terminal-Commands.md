@@ -26,6 +26,8 @@ Received messages also appear in the Terminal, as do replies from repeaters.
 | `sd` | SD card status. Also `sd mount`, `sd unmount`, `sd restore`, `sd ls [path]`. |
 | `identity show` | Show your node's public key. |
 | `identity restore` | Restore the identity from the SD card backup. |
+| `set storagepw <new>` / `set storagepw <current> <new>` | Change the storage password, as Settings > Storage Password does. The first form only while the factory default is set. 4-32 characters, no spaces. Never echoed. |
+| `get storagepw` | Say whether the storage password is still the factory default. |
 | `screenshot [name]` | Save a screenshot to the SD card. |
 | `touch-cali` | Calibrate the touchscreen (T-Deck). `touch-cali reset` undoes it. |
 | `saitama-scr` | Start the Saitama screensaver (T-Deck). |

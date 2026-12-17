@@ -67,6 +67,15 @@ Settings > Storage Password. The list row reads **Default** until you change
 it, because `changeme1` is published in the source, in this file, and in every
 release — it is a placeholder, not a secret.
 
+The Terminal and the USB serial console do the same with
+`set storagepw <new>` (only while the default is set) or
+`set storagepw <current> <new>`, so the password can come from a password
+manager instead of the small keyboard. Both go through
+`ops::storagepw::change()`. The console echoes every character typed after
+`storagepw` as `*` and the finished line as `set storagepw [hidden]`; the
+on-screen log shows `[hidden]` as well. `get storagepw` only says whether the
+default is still set. Passwords containing spaces can only be set in Settings.
+
 Changing it re-encrypts every stored secret in a single pass (repeater
 passwords and the identity backup; channel PSKs are re-sealed by rewriting
 `settings.json` from the plaintext copy in NVS):
