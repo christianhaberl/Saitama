@@ -35,6 +35,7 @@
 #include "../utils/BtPin.h"
 #include "../utils/Crypto.h"
 #include "../utils/AutoAdvert.h"
+#include "../utils/MeshTime.h"
 #include <helpers/BaseChatMesh.h>
 #include <helpers/TransportKeyStore.h>
 #include <SHA256.h>
@@ -1189,6 +1190,11 @@ private:
     }
 
     void onDiscoveredContact(ContactInfo& contact, bool is_new, uint8_t path_len, const uint8_t* path) override {
+        // Only called for an advert whose signature checked out (and, for a
+        // saved contact, that is newer than its last one); last_advert_timestamp
+        // is that advert's time.
+        meshtime::offer(contact.id.pub_key, contact.name, contact.last_advert_timestamp,
+                        meshtime::Via::Advert);
         _upsertPeer(contact, path_len & 63);   // low 6 bits = hop count
         // Record reverse of the inbound advert path so trace (and sendDirect) can
         // route to this node without needing a prior bidirectional DM exchange.
@@ -1336,6 +1342,8 @@ private:
                 else _applyReverseOutPath(*ci, pkt->path, pkt->path_len);
             }
         }
+        // The sender timestamp sits inside the MAC-checked, decrypted payload.
+        meshtime::offer(from.id.pub_key, from.name, sender_timestamp, meshtime::Via::Direct);
         if (_blankText(text)) {   // nothing to show; still ACKed by BaseChatMesh
             OPS_LOG("RX", "[DM] empty message from %s dropped", from.name);
             _compQueueContactMsg(from, pkt, sender_timestamp, text);

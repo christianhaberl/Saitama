@@ -132,6 +132,10 @@ struct Config {
     // UTC offset in minutes, quarter-hour steps (-720..+840), applied to all
     // time displays. TZ_UNSET until migrated from timezoneOffsetHours.
     int16_t    tzOffsetMin;
+    // Trusted time source (Terminal "set timesrc"): the full public key of
+    // the contact whose adverts and DMs may set the clock while GPS doesn't;
+    // all zero = off. See utils/MeshTime.h.
+    uint8_t    timeSrcKey[32];
 };
 
 static constexpr int16_t TZ_UNSET   = INT16_MIN;
@@ -171,6 +175,8 @@ namespace config {
     const char* bleDeviceName();
     // Sets the UTC offset (minutes, rounded to 15) and saves.
     void setTimezoneMinutes(int minutes);
+    // Sets the trusted time source (32-byte public key; nullptr = off) and saves.
+    void setTimeSource(const uint8_t* pubKey32);
 
     // Returns time(nullptr) adjusted by tzOffsetMin.
     // Use with gmtime_r() wherever local time needs to be displayed.

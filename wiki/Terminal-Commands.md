@@ -16,6 +16,8 @@ Received messages also appear in the Terminal, as do replies from repeaters.
 | `set freq`, `sf`, `bw`, `tx`, `cr`, `af` + value | Set a radio parameter. |
 | `clock [analog]` | Show the time and start the clock screensaver. |
 | `time <epoch-seconds>` | Set the clock. |
+| `set timesrc <name\|hex>` / `set timesrc off` | Take the clock from a trusted node (see below). |
+| `get timesrc` | Show the time source and when it last set the clock. |
 | `memory` | Free memory. |
 | `battery` | Battery voltage and level. |
 | `reboot` | Restart. |
@@ -27,6 +29,16 @@ Received messages also appear in the Terminal, as do replies from repeaters.
 | `screenshot [name]` | Save a screenshot to the SD card. |
 | `touch-cali` | Calibrate the touchscreen (T-Deck). `touch-cali reset` undoes it. |
 | `saitama-scr` | Start the Saitama screensaver (T-Deck). |
+
+**Clock from a trusted node.** Without a GPS fix the clock starts at the
+firmware's build time after every power-on. `set timesrc <name>` (or 8 to 64
+hex digits of the node's public key) picks a node with a good clock, for
+example a companion radio on an always-on computer. From then on its adverts
+and direct messages set the clock, unless GPS has set it in the last 30
+minutes. Only that node's key counts: adverts are signed and DMs are
+encrypted for you, so no other node can set your clock. The clock goes
+forward to the node's time, and back only when it is more than 2 minutes
+ahead. The node must have been heard (or saved with its key) when you set it.
 
 ## Messages and contacts
 

@@ -41,6 +41,7 @@
 #include "../utils/SDCard.h"
 #include "../utils/IdentityBackup.h"
 #include "../utils/GpsMgr.h"
+#include "../utils/MeshTime.h"
 #include "../utils/Log.h"
 #include "../hardware/Board.h"
 #include "../version.h"
@@ -114,8 +115,8 @@ static const char* kAdminCmdList[] = {
 // input is a single free-text line rather than a cmd/args pair.
 struct SubWordEntry { const char* cmd; const char** words; };
 
-static const char* kSubSet[]       = { "af", "bw", "cr", "freq", "lat", "lon", "name", "sf", "tx", nullptr };
-static const char* kSubGet[]       = { "radio", nullptr };
+static const char* kSubSet[]       = { "af", "bw", "cr", "freq", "lat", "lon", "name", "sf", "timesrc", "tx", nullptr };
+static const char* kSubGet[]       = { "radio", "timesrc", nullptr };
 static const char* kSubSd[]        = { "ls", "mount", "restore", "unmount", nullptr };
 static const char* kSubIdentity[]  = { "restore", "show", nullptr };
 static const char* kSubGps[]       = { "intermittent", "off", "on", nullptr };
@@ -760,6 +761,142 @@ static const char* _profileShort(uint8_t p)
     return kNames[p < 15 ? p : 2];
 }
 
+// ── set/get timesrc ──────────────────────────────────────────────────
+// The contact whose adverts and DMs may set the clock (utils/MeshTime.h).
+
+static bool _keyIsZero(const uint8_t* k)
+{
+    for (int i = 0; i < 32; i++) if (k[i]) return false;
+    return true;
+}
+
+// Finds the node meant by `arg` — its exact name, or 8 to 64 hex digits of
+// its public key — among saved contacts and the Heard list. Only nodes whose
+// full key is known count. Returns how many different nodes matched (1 =
+// found) and fills key/name from the first.
+static int _findNodeKey(const char* arg, uint8_t key[32], char* name, size_t nameMax)
+{
+    size_t n = strlen(arg);
+    bool hex = n >= 8 && n <= 64 && n % 2 == 0;
+    for (size_t i = 0; hex && i < n; i++)
+        if (!isxdigit((unsigned char)arg[i])) hex = false;
+    uint8_t want[32] = {};
+    for (size_t i = 0; hex && i < n / 2; i++) {
+        char hb[3] = { arg[i * 2], arg[i * 2 + 1], '\0' };
+        want[i] = (uint8_t)strtol(hb, nullptr, 16);
+    }
+
+    int found = 0;
+    auto consider = [&](const uint8_t* k, const char* nm) {
+        if (_keyIsZero(k)) return;
+        bool match = (hex && memcmp(k, want, n / 2) == 0) || strcmp(nm, arg) == 0;
+        if (!match) return;
+        if (found > 0 && memcmp(k, key, 32) == 0) return;   // same node in the other list
+        if (found == 0) {
+            memcpy(key, k, 32);
+            strncpy(name, nm, nameMax - 1);
+            name[nameMax - 1] = '\0';
+        }
+        found++;
+    };
+    int cn = ops::contacts::count();
+    for (int i = 0; i < cn; i++) {
+        ops::Contact c{};
+        if (ops::contacts::get(i, c)) consider(c.pubKey, c.name);
+    }
+    auto& mesh = MeshService::instance();
+    int pn = mesh.peerCount();
+    for (int i = 0; i < pn; i++) {
+        PeerInfo pi{};
+        if (mesh.getPeer(i, pi)) consider(pi.pubKey, pi.name);
+    }
+    // All 64 digits are the key itself: fine for a node not heard yet.
+    if (found == 0 && hex && n == 64) {
+        memcpy(key, want, 32);
+        strncpy(name, "(not heard yet)", nameMax - 1);
+        name[nameMax - 1] = '\0';
+        found = 1;
+    }
+    return found;
+}
+
+static void _nameForKey(const uint8_t key[32], char* name, size_t nameMax)
+{
+    char hex[65];
+    for (int i = 0; i < 32; i++) snprintf(hex + i * 2, 3, "%02X", key[i]);
+    uint8_t k[32];
+    if (_findNodeKey(hex, k, name, nameMax) != 1 || memcmp(k, key, 32) != 0)
+        snprintf(name, nameMax, "?");
+}
+
+static void _setTimeSource(const char* arg)
+{
+    if (!arg[0]) {
+        ScreenTerminal::appendLine("Usage: set timesrc <name|hex key>  |  set timesrc off");
+        return;
+    }
+    if (strcmp(arg, "off") == 0) {
+        ops::config::setTimeSource(nullptr);
+        ScreenTerminal::appendLine("Time source: off");
+        return;
+    }
+    uint8_t key[32];
+    char name[32];
+    int n = _findNodeKey(arg, key, name, sizeof(name));
+    if (n == 0) {
+        ScreenTerminal::appendLine("Time source: no node with that name or key. It must have been");
+        ScreenTerminal::appendLine("  heard (or saved with its key), or give all 64 hex digits.");
+        return;
+    }
+    if (n > 1) {
+        ScreenTerminal::appendLine("Time source: several nodes match - give more hex digits of the key.");
+        return;
+    }
+    ops::config::setTimeSource(key);
+    char buf[80];
+    snprintf(buf, sizeof(buf), "Time source: %s  %02X%02X%02X%02X%02X%02X%02X%02X",
+             name, key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7]);
+    ScreenTerminal::appendLine(buf);
+    ScreenTerminal::appendLine("  Its adverts and DMs set the clock unless GPS did in the last 30 min.");
+}
+
+static void _showTimeSource()
+{
+    char buf[80];
+    if (!ops::meshtime::configured()) {
+        ScreenTerminal::appendLine("Time source: off  (set timesrc <name|hex key>)");
+    } else {
+        const uint8_t* key = ops::config::get().timeSrcKey;
+        char name[32];
+        _nameForKey(key, name, sizeof(name));
+        snprintf(buf, sizeof(buf), "Time source: %s  %02X%02X%02X%02X%02X%02X%02X%02X",
+                 name, key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7]);
+        ScreenTerminal::appendLine(buf);
+        ops::meshtime::Status st = ops::meshtime::status();
+        uint32_t now = millis();
+        if (st.lastSetMs)
+            snprintf(buf, sizeof(buf), "  Clock set from its %s %lu min ago, step %+ld s",
+                     st.lastVia == ops::meshtime::Via::Advert ? "advert" : "DM",
+                     (unsigned long)((now - st.lastSetMs) / 60000UL), (long)st.lastStepS);
+        else
+            snprintf(buf, sizeof(buf), "  Clock not set from it since boot");
+        ScreenTerminal::appendLine(buf);
+        if (st.lastSeenMs) {
+            snprintf(buf, sizeof(buf), "  Last time received from it %lu min ago",
+                     (unsigned long)((now - st.lastSeenMs) / 60000UL));
+            ScreenTerminal::appendLine(buf);
+        }
+        if (st.gpsPriority)
+            ScreenTerminal::appendLine("  GPS set the clock in the last 30 min and has priority");
+    }
+    time_t t = time(nullptr);
+    struct tm u;
+    gmtime_r(&t, &u);
+    snprintf(buf, sizeof(buf), "  Clock now: %04d-%02d-%02d %02d:%02d:%02d UTC",
+             u.tm_year + 1900, u.tm_mon + 1, u.tm_mday, u.tm_hour, u.tm_min, u.tm_sec);
+    ScreenTerminal::appendLine(buf);
+}
+
 // ── _dispatch() ──────────────────────────────────────────────────────
 // Parses the user input (with or without leading /) and routes to handlers.
 // Self-contained commands run immediately; mesh commands print [mesh not connected].
@@ -799,6 +936,7 @@ void ScreenTerminal::_dispatch(const char* raw) {
         appendLine("Commands:");
         appendLine("  set {name|lat|lon|freq|sf|bw|tx|cr|af} {value}");
         appendLine("  get radio");
+        appendLine("  set timesrc <name|hex|off>  |  get timesrc");
         appendLine("  card");
         appendLine("  import {biz card}");
         appendLine("  import <file.txt> [--identity]  - from /import on SD");
@@ -1377,6 +1515,8 @@ void ScreenTerminal::_dispatch(const char* raw) {
             cfg.autoForward = (strcmp(sub_args, "on") == 0);
             ops::config::save();
             appendLine(cfg.autoForward ? "Auto-forward: ON" : "Auto-forward: OFF");
+        } else if (strcmp(sub, "timesrc") == 0) {
+            _setTimeSource(sub_args);
         } else {
             snprintf(buf, sizeof(buf), "[set %s - not yet implemented]", sub);
             appendLine(buf);
@@ -1414,6 +1554,8 @@ void ScreenTerminal::_dispatch(const char* raw) {
                 appendLine(buf);
             }
             if (cfg.radioCustom) appendLine("  (* = custom override)");
+        } else if (strcmp(args, "timesrc") == 0) {
+            _showTimeSource();
         } else {
             char buf[64];
             snprintf(buf, sizeof(buf), "[get %s - not yet implemented]", args);

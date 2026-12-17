@@ -96,6 +96,7 @@ static void setDefaults(Config& c) {
     c.touchCalXOff     = 0.0f;
     c.touchCalYScale   = 1.0f;
     c.touchCalYOff     = 0.0f;
+    memset(c.timeSrcKey, 0, sizeof(c.timeSrcKey));   // no time source
 }
 
 // ── SD JSON helpers ────────────────────────────────────────────────
@@ -176,6 +177,14 @@ static void _saveToSD() {
     doc["tcXOff"]       = s_cfg.touchCalXOff;
     doc["tcYScale"]     = s_cfg.touchCalYScale;
     doc["tcYOff"]       = s_cfg.touchCalYOff;
+    {
+        // A public key, not a secret. Empty string = no time source.
+        bool any = false;
+        for (uint8_t b : s_cfg.timeSrcKey) if (b) { any = true; break; }
+        char hex[sizeof(s_cfg.timeSrcKey) * 2 + 1] = {};
+        if (any) crypto::toHex(s_cfg.timeSrcKey, sizeof(s_cfg.timeSrcKey), hex, sizeof(hex));
+        doc["timeSrc"] = hex;
+    }
     JsonArray chArr = doc["channels"].to<JsonArray>();
     for (int i = 0; i < 10; i++) {
         JsonObject ch = chArr.add<JsonObject>();
@@ -290,6 +299,8 @@ static bool _loadFromSD() {
     s_cfg.touchCalXOff   = doc["tcXOff"]   | 0.0f;
     s_cfg.touchCalYScale = doc["tcYScale"] | 1.0f;
     s_cfg.touchCalYOff   = doc["tcYOff"]   | 0.0f;
+    if (!crypto::fromHex(doc["timeSrc"] | "", s_cfg.timeSrcKey, sizeof(s_cfg.timeSrcKey)))
+        memset(s_cfg.timeSrcKey, 0, sizeof(s_cfg.timeSrcKey));
     if (doc["channels"].is<JsonArray>()) {
         JsonArray chArr = doc["channels"].as<JsonArray>();
         int i = 0;
@@ -632,6 +643,12 @@ void config::setTimezoneMinutes(int minutes) {
     if (minutes < TZ_MIN_MIN) minutes = TZ_MIN_MIN;
     if (minutes > TZ_MAX_MIN) minutes = TZ_MAX_MIN;
     s_cfg.tzOffsetMin = (int16_t)minutes;
+    save();
+}
+
+void config::setTimeSource(const uint8_t* pubKey32) {
+    if (pubKey32) memcpy(s_cfg.timeSrcKey, pubKey32, sizeof(s_cfg.timeSrcKey));
+    else          memset(s_cfg.timeSrcKey, 0, sizeof(s_cfg.timeSrcKey));
     save();
 }
 
