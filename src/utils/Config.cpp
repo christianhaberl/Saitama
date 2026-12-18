@@ -88,7 +88,9 @@ static void setDefaults(Config& c) {
     c.tzOffsetMin      = TZ_UNSET;   // migrated from timezoneOffsetHours
     c.rxBoost          = true;   // matches MeshCore's T-Deck variant (SX126X_RX_BOOSTED_GAIN)
     c.cpuGovernor      = 2;  // Normal — scales down during screensaver/screen-off
-    c.fontExtLatin     = false;  // default Standard font; Extended Latin is opt-in
+    // Extended Latin: same Montserrat, ASCII glyphs identical, plus accents
+    // and typographic punctuation; both fonts are always in the firmware.
+    c.fontExtLatin     = true;
     c.uiLanguage       = 0;      // default English
     c.kbAutoNight      = false;  // default off — manual kbBrightness level always applies
     for (int i = 0; i < 10; i++) c.channelIcon[i][0] = '\0';  // empty = auto-derive initials
@@ -275,7 +277,7 @@ static bool _loadFromSD() {
     s_cfg.telemLocation = doc["telLoc"]  | false;
     s_cfg.telemEnv      = doc["telEnv"]  | false;
     s_cfg.cpuGovernor   = (uint8_t)(doc["cpuGov"] | 2);
-    s_cfg.fontExtLatin  = doc["fontExt"] | false;
+    s_cfg.fontExtLatin  = doc["fontExt"] | true;
     s_cfg.uiLanguage    = (uint8_t)(doc["uiLang"]  | 0);
     s_cfg.kbAutoNight   = doc["kbAutoNight"] | false;
     s_cfg.kbAutoStartMin = (uint16_t)(doc["kbAutoStart"] | 21 * 60) % 1440;

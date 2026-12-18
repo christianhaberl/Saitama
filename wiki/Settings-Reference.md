@@ -23,7 +23,7 @@ Cardputer only appear on that device.
 |---|---|
 | **Brightness** | Screen backlight. |
 | **Theme** | Colour scheme: Default, Green, Dracula, Tokyo Night, Catppuccin, Synthwave 84 and more. |
-| **Font** | The font used for messages and names. |
+| **Font** | The font used for messages and names. **Extended Latin** (the default) shows accented letters (U+00A0-017F), typographic dashes and quotes, and the euro sign; **Standard** shows plain ASCII only, anything else as a box. Takes effect when a chat is reopened. |
 | **Speaker** | Speaker on/off and volume. |
 | **Night Mode** | Start and end times. During Night Mode, sounds are muted and a moon shows by the clock. |
 | **Map Style** (T-Deck) | Day, Night or Auto. See [Map and GPS](Map-and-GPS). |
